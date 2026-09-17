@@ -1,0 +1,4 @@
+dependencies:
+  idf: ">=5.2"
+  espressif/eppp_link:
+    version: "*"
