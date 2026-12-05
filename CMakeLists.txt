@@ -1,6 +1,8 @@
-# The following five lines of boilerplate have to be in your project's
-# CMakeLists in this exact order for cmake to work correctly
-cmake_minimum_required(VERSION 3.16)
+# SPDX-License-Identifier: GPL-3.0-only
 
-include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+cmake_minimum_required(VERSION 3.20)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(esp_ppp)
+
+target_sources(app PRIVATE src/main.c src/led.c src/wifi_sta.c src/wifi_retry.c src/ppp_server.c)

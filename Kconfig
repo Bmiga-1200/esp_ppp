@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+menu "esp_ppp"
+
+config ESP_PPP_DEV_SSID
+	string "Development WiFi SSID"
+	default ""
+	help
+	  DEV ONLY. Set in git-ignored prj.local.conf. Removed in P4.
+
+config ESP_PPP_DEV_PSK
+	string "Development WiFi PSK"
+	default ""
+	help
+	  DEV ONLY. Set in git-ignored prj.local.conf. Removed in P4.
+
+config ESP_PPP_WIFI_MAX_RETRY
+	int "Maximum WiFi connection retries"
+	default 5
+	range 1 100
+
+config ESP_PPP_SERVER_ADDR
+	string "PPP server address"
+	default "192.168.11.1"
+
+config ESP_PPP_PEER_ADDR
+	string "PPP peer address"
+	default "192.168.11.2"
+
+config ESP_PPP_LED_FAST_MS
+	int "LED fast blink period in milliseconds"
+	default 100
+	range 1 60000
+
+config ESP_PPP_LED_SLOW_MS
+	int "LED slow blink period in milliseconds"
+	default 500
+	range 1 60000
+
+endmenu
+
+source "Kconfig.zephyr"
