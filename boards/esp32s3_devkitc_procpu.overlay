@@ -1,0 +1,25 @@
+/ {
+	aliases {
+		esp-ppp-led = &esp_ppp_led;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		esp_ppp_led: led_0 {
+			gpios = <&gpio0 10 GPIO_ACTIVE_LOW>; /* PROVISIONAL pin: verify against board docs */
+			status = "okay";
+		};
+	};
+
+	chosen {
+		zephyr,ppp-uart = &uart1;
+	};
+};
+
+&uart1 {
+	current-speed = <115200>;
+	pinctrl-0 = <&uart1_default>;
+	pinctrl-names = "default";
+	status = "okay";
+};

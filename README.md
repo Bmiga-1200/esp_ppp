@@ -1,121 +1,43 @@
-# esp_ppp
+# esp_ppp *Zephyr Port*
 
-ESP-IDF firmware that turns an ESP32 into a WiFi-to-PPP gateway: it joins a
+ESP32 firmware that turns an ESP32S3 into a WiFi-to-PPP gateway: it joins a
 WiFi network as a station and offers that connection to another MCU as a
 standard PPP server over UART, NAT'ing the MCU's traffic onto the WiFi link.
 
 This can be used to provide WiFi capabilities to the MiSTle FPGA Companion
 via USB through a ESP32.
 
-Built on Espressif's [`eppp_link`](https://github.com/espressif/esp-protocols/tree/master/components/eppp_link)
-component, configured for a real PPP netif (`CONFIG_EPPP_LINK_USES_PPP=y`)
-rather than its lighter proprietary framing, so the peer side can be any
-standard PPP client (lwIP `ppp`, Linux `pppd`, etc.) — not necessarily
-another `eppp_link` device.
-
-## Requirements
-
-- ESP-IDF >= 5.2
-- An [ESP32 (or other WiFi-capable ESP32-*) target](https://github.com/wuxx/esp32-key)
-
 ## Build
 
-### 1. Install ESP-IDF
-
-If you don't already have ESP-IDF >= 5.2 installed, follow Espressif's
-[Get Started guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html),
-or in short:
-
-```
-git clone -b v5.4.1 --recursive https://github.com/espressif/esp-idf.git
-cd esp-idf
-./install.sh esp32
-```
-
-Each new shell needs the IDF environment loaded before using `idf.py`:
-
-```
-. $HOME/esp-idf/export.sh
-```
+### 1. Install Zephyr
 
 ### 2. Configure
 
-From this project's directory:
-
-```
-idf.py set-target esp32
-idf.py menuconfig   # set WiFi SSID/password under "esp_ppp Configuration"
-```
-
-The component manager fetches `eppp_link` (and its dependencies) into
-`managed_components/` automatically the first time you build; no manual
-step is required.
-
-### 3. Build, flash, monitor
-
-```
-idf.py build
-idf.py -p /dev/ttyUSB0 flash monitor
+* From this project's directory set WiFi SSID/password under inside prj.local.conf
+```fish
+set -gx ZEPHYR_SDK_INSTALL_DIR $PWD/zephyr/sdk/zephyr-sdk-1.0.1
+set -gx ZEPHYR_BASE $PWD/zephyr/zephyr
 ```
 
-Replace `/dev/ttyUSB0` with the ESP32's serial port (omit `-p` to let
-`idf.py` auto-detect it). On Linux you may need to add your user to the
-`dialout` group (or `uucp` on some distros) to access the port without
-`sudo`:
+### 3. Build
 
-```
-sudo usermod -aG dialout $USER   # then log out/in for it to take effect
+```fish
+west build -p always -b (string trim < board.txt) . -- -DEXTRA_CONF_FILE=prj.local.conf
 ```
 
-Use Ctrl+] to exit the serial monitor.
 
 ## Wiring
 
+*Note* Refer to the boards/esp32s3_devkitc_procpu.overlay for pin assignment
+
 Connect the ESP32's PPP UART to the peer MCU (cross TX/RX, common ground):
 
-| ESP32               | Peer MCU |
-|---------------------|----------|
-| TX (default GPIO1)  | RX       |
-| RX (default GPIO3)  | TX       |
-| GND                 | GND      |
+| ESP32 | Peer MCU |
+|-------|----------|
+| TX    | RX       |
+| RX    | TX       |
+| GND   | GND      |
 
-Pins, UART port and baudrate are configurable under
-`idf.py menuconfig -> esp_ppp Configuration`. Default baudrate is 115200;
-lower it if the wiring/link is unreliable.
-
-The default UART port (0) is the same UART used for the console/log output
-and for flashing, i.e. the board's built-in USB-serial adapter. That's
-convenient because it means no extra wiring is needed to talk PPP to the
-ESP32 (see [Testing with a Linux PC](#testing-with-a-linux-pc) below), but
-it also means log output and PPP framing will collide on the wire unless
-you either move the console to a different UART (`idf.py menuconfig` ->
-Component config -> ESP System Settings -> Channel for console output) or
-move the PPP link to a different UART/pins instead.
-
-## WiFi credentials
-
-The WiFi SSID/password set via `idf.py menuconfig` are only compiled-in
-defaults (`"changeme"` / `"changeme"` out of the box). At runtime the
-firmware actually manages credentials like this:
-
-1. On boot, it tries to load a previously saved SSID/password from NVS
-   (flash), namespace `wifi_cfg`.
-2. If none are stored yet (first boot), it prints `No WiFi config
-   present.` and prompts for an SSID and password over the serial
-   console instead of using the compiled-in defaults.
-3. It then attempts to connect, retrying up to
-   `CONFIG_ESP_PPP_WIFI_MAXIMUM_RETRY` times (set under `idf.py
-   menuconfig -> esp_ppp Configuration`). If it still fails, it prints
-   `Failed to connect to "<ssid>".` and prompts again for a new
-   SSID/password, repeating until a connection succeeds.
-4. Once connected with credentials that were entered interactively (as
-   opposed to ones freshly loaded from NVS), it saves them to NVS so
-   they're used automatically on subsequent boots.
-
-The credential prompt (`--- WiFi setup ---`) reads from the same serial
-port as the console/log output (`idf.py monitor`): type the SSID, press
-Enter, then type the password (echoed as `*` characters), press Enter.
-Backspace/delete is supported while typing.
 
 ## Status LED
 

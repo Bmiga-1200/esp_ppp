@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "author": "Bmiga-1200",
+  "editor": "b1200-ec",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {
+        "firmwareOffset": "0",
+        "flashSize": "32",
+        "psramType": "octal",
+        "psramSize": "32"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 91.2,
+      "left": -269.35,
+      "rotate": 90,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-gnd",
+      "id": "gnd5",
+      "top": 163.2,
+      "left": -250.2,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led1",
+      "top": -3.6,
+      "left": -255.4,
+      "attrs": {
+        "color": "red",
+        "flip": ""
+      }
+    }
+  ],
+  "connections": [
+    [
+      "led1:C",
+      "r2:1",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "gnd5:GND",
+      "r2:2",
+      "black",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "led1:A",
+      "esp:10",
+      "green",
+      [
+        "v0"
+      ]
+    ],
+    [
+      "esp:TX",
+      "$serialMonitor:RX",
+      "",
+      []
+    ],
+    [
+      "esp:RX",
+      "$serialMonitor:TX",
+      "",
+      []
+    ]
+  ],
+  "serialMonitor": {
+    "display": "terminal",
+    "convertEol": true
+  },
+  "dependencies": {
+    "chip-scope": "github:Dlloydev/Wokwi-Chip-scope@1.0.7"
+  }
+}

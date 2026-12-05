@@ -1,0 +1,4 @@
+tests:
+  esp_ppp.wifi_retry:
+    platform_allow:
+      - native_sim
