@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-only
+
+set -Eeuo pipefail
+export PYTHONDONTWRITEBYTECODE=1
+
+ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+WORKSPACE="$ROOT/zephyr"
+TREE="$WORKSPACE/zephyr"
+VENV="$WORKSPACE/.venv"
+STAMP_DIR="$WORKSPACE/.stamps"
+LOG_DIR="$WORKSPACE/.logs"
+PINS_FILE="$ROOT/scripts/pins.env"
+
+set -a
+source "$PINS_FILE"
+set +a
+
+PINS_HASH=$(sha256sum "$PINS_FILE" | cut -d' ' -f1)
+SDK_BASE="$WORKSPACE/sdk"
+SDK_DIR="$SDK_BASE/zephyr-sdk-$SDK_VERSION"
+TOOLCHAIN_BIN="$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc"
+PROJECT_FILTER="-.*, +$(printf '%s' "$MODULES" | sed 's/,/,+/g')"
+STAGES=(host-check venv west-install west-init project-filter west-update python-deps sdk blobs)
+
+host_check() {
+	local failed=0
+	local cmake_version
+
+	for tool in git ninja dtc gcc g++ python3 xz make; do
+		if ! command -v "$tool" >/dev/null 2>&1; then
+			printf 'missing host tool: %s\n' "$tool" >&2
+			failed=1
+		fi
+	done
+	if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
+		printf 'missing host tool: wget or curl\n' >&2
+		failed=1
+	fi
+	if command -v cmake >/dev/null 2>&1; then
+		cmake_version=$(cmake --version | awk 'NR == 1 { print $3 }')
+		if [[ "$(printf '%s\n' 3.20 "$cmake_version" | sort -V | head -n1)" != 3.20 ]]; then
+			printf 'cmake >= 3.20 required (found %s)\n' "$cmake_version" >&2
+			failed=1
+		fi
+	fi
+	if command -v python3 >/dev/null 2>&1 && ! python3 -m venv --help >/dev/null 2>&1; then
+		printf 'python3 venv module is unavailable\n' >&2
+		failed=1
+	fi
+	return "$failed"
+}
+
+west_cmd() {
+	(
+		cd "$WORKSPACE"
+		ZEPHYR_BASE="$TREE" \
+		ZEPHYR_SDK_INSTALL_DIR="$SDK_DIR" \
+		ZEPHYR_TOOLCHAIN_VARIANT=zephyr \
+			"$VENV/bin/python3" -m west "$@"
+	)
+}
+
+venv_ok() {
+	[[ -x "$VENV/bin/python3" && -f "$VENV/pyvenv.cfg" ]] &&
+		PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" -c \
+		'import sys; raise SystemExit(sys.prefix == sys.base_prefix)'
+}
+
+west_install_ok() {
+	[[ -x "$VENV/bin/python3" ]] &&
+		"$VENV/bin/python3" -m west --version | grep -Fqx "West version: v$WEST_VERSION"
+}
+
+zephyr_revision_ok() {
+	[[ -d "$TREE/.git" ]] &&
+		[[ "$(git -C "$TREE" rev-parse HEAD 2>/dev/null)" == "$ZEPHYR_REV" ]]
+}
+
+west_init_ok() {
+	zephyr_revision_ok &&
+		[[ -f "$WORKSPACE/.west/config" ]] &&
+		grep -Eq '^[[:space:]]*path[[:space:]]*=[[:space:]]*zephyr[[:space:]]*$' "$WORKSPACE/.west/config" &&
+		grep -Eq '^[[:space:]]*file[[:space:]]*=[[:space:]]*west\.yml[[:space:]]*$' "$WORKSPACE/.west/config"
+}
+
+project_filter_ok() {
+	{
+		[[ -f "$WORKSPACE/.west/config" ]] &&
+			grep -Fqx "project-filter = $PROJECT_FILTER" "$WORKSPACE/.west/config"
+	} || west_update_ok
+}
+
+west_update_ok() {
+	local module expected path actual
+
+	IFS=, read -ra modules <<< "$MODULES"
+	for module in "${modules[@]}"; do
+		expected=$(west_cmd list -f '{revision}' "$module" 2>/dev/null) || return 1
+		path=$(west_cmd list -f '{path}' "$module" 2>/dev/null) || return 1
+		[[ -n "$expected" && -d "$WORKSPACE/$path/.git" ]] || return 1
+		actual=$(git -C "$WORKSPACE/$path" rev-parse HEAD 2>/dev/null) || return 1
+		[[ "$actual" == "$expected" ]] || return 1
+	done
+}
+
+python_deps_ok() {
+	[[ -x "$VENV/bin/python3" ]] || return 1
+	if west_cmd help packages >/dev/null 2>&1; then
+		PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+			west_cmd packages pip --install -- --dry-run --no-index >/dev/null 2>&1
+	else
+		PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+			"$VENV/bin/python3" -m pip install --dry-run --no-index \
+			-r "$TREE/scripts/requirements.txt" >/dev/null 2>&1
+	fi
+}
+
+sdk_ok() {
+	[[ -f "$SDK_DIR/sdk_version" ]] &&
+		[[ "$(tr -d '[:space:]' < "$SDK_DIR/sdk_version")" == "$SDK_VERSION" ]] &&
+		[[ -x "$TOOLCHAIN_BIN" ]]
+}
+
+blobs_ok() {
+	local rows
+	rows=$(west_cmd blobs list hal_espressif 2>/dev/null) || return 1
+	[[ -n "$rows" ]] && ! awk '$2 != "A" { found = 1 } END { exit !found }' <<< "$rows"
+}
+
+stage_ok() {
+	case "$1" in
+		host-check) host_check ;;
+		venv) venv_ok ;;
+		west-install) west_install_ok ;;
+		west-init) west_init_ok ;;
+		project-filter) project_filter_ok ;;
+		west-update) west_update_ok ;;
+		python-deps) python_deps_ok ;;
+		sdk) sdk_ok ;;
+		blobs) blobs_ok ;;
+		*) return 2 ;;
+	esac
+}
+
+stamp_ok() {
+	[[ -f "$STAMP_DIR/$1" ]] && [[ "$(<"$STAMP_DIR/$1")" == "$PINS_HASH" ]]
+}
+
+plan_stage() {
+	local stage=$1
+	if stamp_ok "$stage"; then
+		printf 'skip'
+	elif stage_ok "$stage" >/dev/null 2>&1; then
+		printf 'adopt'
+	else
+		printf 'run'
+	fi
+}
+
+write_stamp() {
+	local stage=$1
+	mkdir -p "$STAMP_DIR"
+	printf '%s\n' "$PINS_HASH" > "$STAMP_DIR/$stage.tmp"
+	mv "$STAMP_DIR/$stage.tmp" "$STAMP_DIR/$stage"
+}
+
+run_west_init() {
+	mkdir -p "$WORKSPACE"
+	if [[ ! -d "$TREE/.git" ]]; then
+		if [[ -e "$TREE" ]]; then
+			printf 'Refusing to replace non-git Zephyr path: %s\n' "$TREE" >&2
+			return 1
+		fi
+		git init "$TREE"
+		git -C "$TREE" remote add origin "$ZEPHYR_URL"
+	fi
+	if ! zephyr_revision_ok; then
+		if [[ -n "$(git -C "$TREE" status --porcelain)" ]]; then
+			printf 'Refusing to change a dirty Zephyr checkout: %s\n' "$TREE" >&2
+			return 1
+		fi
+		git -C "$TREE" fetch --depth=1 origin "$ZEPHYR_REV"
+		git -C "$TREE" checkout --detach "$ZEPHYR_REV"
+	fi
+	if [[ ! -f "$WORKSPACE/.west/config" ]]; then
+		(cd "$WORKSPACE" && "$VENV/bin/python3" -m west init -l zephyr)
+	elif ! west_init_ok; then
+		printf 'Existing .west/config does not match the pinned workspace layout.\n' >&2
+		return 1
+	fi
+}
+
+run_project_filter() {
+	west_cmd config manifest.project-filter -- "$PROJECT_FILTER"
+}
+
+run_west_update() {
+	west_cmd update --narrow -o=--depth=1
+}
+
+run_python_deps() {
+	if west_cmd help packages >/dev/null 2>&1; then
+		west_cmd packages pip --install
+	else
+		"$VENV/bin/python3" -m pip install -r "$TREE/scripts/requirements.txt"
+	fi
+}
+
+run_sdk() {
+	mkdir -p "$SDK_BASE"
+	west_cmd sdk install --version "$SDK_VERSION" --install-base "$SDK_BASE" \
+		--gnu-toolchains "$SDK_TOOLCHAINS"
+}
+
+run_blobs() {
+	west_cmd blobs fetch hal_espressif
+}
+
+run_stage() {
+	case "$1" in
+		host-check) host_check ;;
+		venv) python3 -m venv "$VENV" ;;
+		west-install) "$VENV/bin/python3" -m pip install "west==$WEST_VERSION" ;;
+		west-init) run_west_init ;;
+		project-filter) run_project_filter ;;
+		west-update) run_west_update ;;
+		python-deps) run_python_deps ;;
+		sdk) run_sdk ;;
+		blobs) run_blobs ;;
+		*) return 2 ;;
+	esac
+}
+
+if [[ "${1:-}" == --check ]]; then
+	[[ $# -eq 1 ]] || { echo 'Usage: setup.sh --check' >&2; exit 2; }
+	for stage in "${STAGES[@]}"; do
+		stamp_ok "$stage" || exit 1
+	done
+	exit 0
+fi
+
+if [[ "${1:-}" == --dry-run ]]; then
+	[[ $# -eq 1 ]] || { echo 'Usage: setup.sh --dry-run' >&2; exit 2; }
+	for stage in "${STAGES[@]}"; do
+		printf '%s: %s\n' "$stage" "$(plan_stage "$stage")"
+	done
+	exit 0
+fi
+
+[[ $# -eq 0 ]] || { echo 'Usage: setup.sh [--dry-run|--check]' >&2; exit 2; }
+for stage in "${STAGES[@]}"; do
+	action=$(plan_stage "$stage")
+	printf '%s: %s\n' "$stage" "$action"
+	if [[ "$action" == skip ]]; then
+		continue
+	fi
+	mkdir -p "$LOG_DIR"
+	if [[ "$action" == adopt ]]; then
+		printf 'Adopted existing stage; pins sha256=%s\n' "$PINS_HASH" > "$LOG_DIR/$stage.log"
+	else
+		if ! run_stage "$stage" > "$LOG_DIR/$stage.log" 2>&1; then
+			printf 'FAILED stage %s; log: %s\n' "$stage" "$LOG_DIR/$stage.log" >&2
+			tail -n 40 "$LOG_DIR/$stage.log" >&2
+			exit 1
+		fi
+		if ! stage_ok "$stage" >> "$LOG_DIR/$stage.log" 2>&1; then
+			printf 'FAILED verification for stage %s; log: %s\n' "$stage" "$LOG_DIR/$stage.log" >&2
+			tail -n 40 "$LOG_DIR/$stage.log" >&2
+			exit 1
+		fi
+	fi
+	write_stamp "$stage"
+done

@@ -1,0 +1,13 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/ {
+	chosen {
+		zephyr,ppp-uart = &uart1;
+	};
+};
+
+&uart1 {
+	status = "okay";
+};

@@ -93,6 +93,12 @@ available on the original port for debugging.
 sudo apt install ppp
 ```
 
+Add your user to the dialout group (for /dev/ttyACM0 access) and the dip group (for dial-up/PPP access):
+
+```
+sudo usermod -aG dialout,dip $USER
+```
+
 ### 3. Flash and start the ESP32, then dial in from the PC
 
 Flash and reset the ESP32 as usual (see [Build](#build) above) and wait
@@ -103,7 +109,7 @@ Then, on the PC, bring up `pppd` as the client, using the fixed address
 scheme the firmware expects:
 
 ```
-sudo pppd /dev/ttyACM0 115200 192.168.11.2:192.168.11.1 noauth local nodetach debug nocrtscts
+pppd /dev/ttyACM0 115200 192.168.11.2:192.168.11.1 noauth local nodetach debug nocrtscts
 ```
 
 - Replace `/dev/ttyUSB0` and `115200` with your actual device node and the

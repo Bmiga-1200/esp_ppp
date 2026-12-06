@@ -1,0 +1,73 @@
+# ==========================================
+# User-specified folders & files
+# ==========================================
+build/
+twister-out*/
+prj.local.conf
+*.local.conf
+esp-idf/
+managed_components/
+sdkconfig.old
+
+# ==========================================
+# ESP-IDF artifacts
+# ==========================================
+sdkconfig
+dependencies.lock
+build*/
+CMakeLists.txt.user
+.vscode/
+.idea/
+*.pyc
+__pycache__/
+*.DS_Store
+
+# ==========================================
+# Zephyr RTOS artifacts
+# ==========================================
+# Build directories (including west twister / multi-build dirs)
+twister-out/
+twister_*/
+build_*/
+_build/
+
+# West workspace & generated files
+.west/
+zephyr/
+modules/
+bootloader/
+tools/
+*.elf
+*.bin
+*.hex
+*.ihex
+*.map
+*.lst
+*.srec
+*.exe
+*.out
+*.a
+*.o
+*.obj
+*.d
+*.su
+*.gcno
+*.gcda
+*.gcov
+
+# CMake / Ninja / Kconfig / Devicetree generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+build.ninja
+.ninja_log
+.ninja_deps
+Kconfig
+Kconfig.modules
+Kconfig.sysbuild
+.config
+.config.old
+/zephyr/
+/modules/
+/.west/

@@ -1,4 +1,6 @@
 tests:
   esp_ppp.wifi_retry:
+    tags:
+      - unit
     platform_allow:
-      - native_sim
+      - native_sim/native/64
