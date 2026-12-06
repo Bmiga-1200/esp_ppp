@@ -66,7 +66,7 @@ int ppp_server_start(void)
 				     NET_EVENT_PPP_CARRIER_OFF);
 	net_mgmt_add_event_callback(&ppp_cb);
 
-	ret = net_if_up(ppp_iface);
+	ret = net_if_is_up(ppp_iface) ? 0 : net_if_up(ppp_iface);
 	if (ret < 0) {
 		LOG_ERR("failed to start PPP interface: %d", ret);
 		return ret;
