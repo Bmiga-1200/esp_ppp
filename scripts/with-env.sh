@@ -11,8 +11,20 @@ ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 set -a
 source "$ROOT/scripts/pins.env"
 set +a
-source "$ROOT/zephyr/.venv/bin/activate"
-export VIRTUAL_ENV="$ROOT/zephyr/.venv"
+VENV="$ROOT/zephyr/.venv"
+SDK_DTC="$ROOT/zephyr/sdk/zephyr-sdk-$SDK_VERSION/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/dtc"
+FIX='rm -rf zephyr/.venv zephyr/sdk zephyr/.stamps zephyr/.logs && make setup'
+if [[ ! -x "$VENV/bin/python3" ]] ||
+	! PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" --version >/dev/null 2>&1; then
+	printf 'with-env: venv python3 is missing or broken at %s\nRun: %s\n' "$VENV/bin/python3" "$FIX" >&2
+	exit 1
+fi
+if [[ ! -x "$SDK_DTC" ]] || ! "$SDK_DTC" --version >/dev/null 2>&1; then
+	printf 'with-env: SDK dtc is missing or broken at %s\nRun: %s\n' "$SDK_DTC" "$FIX" >&2
+	exit 1
+fi
+source "$VENV/bin/activate"
+export VIRTUAL_ENV="$VENV"
 export PATH="$VIRTUAL_ENV/bin:$PATH"
 export ZEPHYR_BASE="$ROOT/zephyr/zephyr"
 export ZEPHYR_SDK_INSTALL_DIR="$ROOT/zephyr/sdk/zephyr-sdk-$SDK_VERSION"

@@ -19,7 +19,9 @@ set +a
 PINS_HASH=$(sha256sum "$PINS_FILE" | cut -d' ' -f1)
 SDK_BASE="$WORKSPACE/sdk"
 SDK_DIR="$SDK_BASE/zephyr-sdk-$SDK_VERSION"
+SDK_DTC="$SDK_DIR/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/dtc"
 TOOLCHAIN_BIN="$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc"
+INSTALL_ROOT_FILE="$STAMP_DIR/install-root"
 PROJECT_FILTER="-.*, +$(printf '%s' "$MODULES" | sed 's/,/,+/g')"
 STAGES=(host-check venv west-install west-init project-filter west-update python-deps sdk blobs)
 
@@ -61,15 +63,75 @@ west_cmd() {
 	)
 }
 
+install_root_ok() {
+	local installed
+
+	[[ -f "$INSTALL_ROOT_FILE" ]] || {
+		printf 'missing install root stamp %s\n' "$INSTALL_ROOT_FILE" >&2
+		return 1
+	}
+	IFS= read -r installed < "$INSTALL_ROOT_FILE" || return 1
+	[[ "$installed" == "$ROOT" ]] || {
+		printf 'install root %s does not match %s\n' "$installed" "$ROOT" >&2
+		return 1
+	}
+}
+
+install_root_stale() {
+	local installed
+
+	[[ -f "$INSTALL_ROOT_FILE" ]] || return 1
+	IFS= read -r installed < "$INSTALL_ROOT_FILE" || return 1
+	[[ "$installed" != "$ROOT" ]]
+}
+
+venv_basic_ok() {
+	[[ -x "$VENV/bin/python3" && -f "$VENV/pyvenv.cfg" ]] || {
+		printf 'venv missing at %s\n' "$VENV" >&2
+		return 1
+	}
+	PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" --version >/dev/null 2>&1 || {
+		printf 'venv python3 cannot run\n' >&2
+		return 1
+	}
+	PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" -c \
+		'import sys; raise SystemExit(sys.prefix == sys.base_prefix)' || {
+		printf 'venv python3 is not an isolated environment\n' >&2
+		return 1
+	}
+}
+
 venv_ok() {
-	[[ -x "$VENV/bin/python3" && -f "$VENV/pyvenv.cfg" ]] &&
-		PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" -c \
-		'import sys; raise SystemExit(sys.prefix == sys.base_prefix)'
+	local shebang
+
+	install_root_ok || return 1
+	venv_basic_ok || return 1
+	[[ -x "$VENV/bin/west" ]] || {
+		printf 'venv west missing at %s\n' "$VENV/bin/west" >&2
+		return 1
+	}
+	"$VENV/bin/west" --version >/dev/null 2>&1 || {
+		printf 'venv west cannot run\n' >&2
+		return 1
+	}
+	IFS= read -r shebang < "$VENV/bin/west" || return 1
+	shebang=${shebang#\#!}
+	[[ "$shebang" == "$ROOT/"* ]] || {
+		printf 'west shebang %s is outside %s\n' "$shebang" "$ROOT" >&2
+		return 1
+	}
 }
 
 west_install_ok() {
-	[[ -x "$VENV/bin/python3" ]] &&
-		"$VENV/bin/python3" -m west --version | grep -Fqx "West version: v$WEST_VERSION"
+	install_root_ok || return 1
+	[[ -x "$VENV/bin/python3" ]] || {
+		printf 'venv python3 missing\n' >&2
+		return 1
+	}
+	"$VENV/bin/python3" -m west --version | grep -Fqx "West version: v$WEST_VERSION" || {
+		printf 'west %s is not installed\n' "$WEST_VERSION" >&2
+		return 1
+	}
 }
 
 zephyr_revision_ok() {
@@ -105,7 +167,11 @@ west_update_ok() {
 }
 
 python_deps_ok() {
-	[[ -x "$VENV/bin/python3" ]] || return 1
+	install_root_ok || return 1
+	[[ -x "$VENV/bin/python3" ]] || {
+		printf 'venv python3 missing\n' >&2
+		return 1
+	}
 	if west_cmd help packages >/dev/null 2>&1; then
 		PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
 			west_cmd packages pip --install -- --dry-run --no-index >/dev/null 2>&1
@@ -117,9 +183,28 @@ python_deps_ok() {
 }
 
 sdk_ok() {
+	install_root_ok || return 1
 	[[ -f "$SDK_DIR/sdk_version" ]] &&
-		[[ "$(tr -d '[:space:]' < "$SDK_DIR/sdk_version")" == "$SDK_VERSION" ]] &&
-		[[ -x "$TOOLCHAIN_BIN" ]]
+		[[ "$(tr -d '[:space:]' < "$SDK_DIR/sdk_version")" == "$SDK_VERSION" ]] || {
+		printf 'SDK %s missing or version mismatch\n' "$SDK_DIR" >&2
+		return 1
+	}
+	[[ -x "$TOOLCHAIN_BIN" ]] || {
+		printf 'SDK gcc missing at %s\n' "$TOOLCHAIN_BIN" >&2
+		return 1
+	}
+	"$TOOLCHAIN_BIN" --version >/dev/null 2>&1 || {
+		printf 'SDK gcc cannot run at %s\n' "$TOOLCHAIN_BIN" >&2
+		return 1
+	}
+	[[ -x "$SDK_DTC" ]] || {
+		printf 'SDK dtc missing at %s\n' "$SDK_DTC" >&2
+		return 1
+	}
+	"$SDK_DTC" --version >/dev/null 2>&1 || {
+		printf 'SDK dtc cannot run at %s\n' "$SDK_DTC" >&2
+		return 1
+	}
 }
 
 blobs_ok() {
@@ -143,18 +228,40 @@ stage_ok() {
 	esac
 }
 
+stage_verify() {
+	case "$1" in
+		# west is installed by the next stage, so only check the interpreter here.
+		venv) venv_basic_ok ;;
+		*) stage_ok "$1" ;;
+	esac
+}
+
 stamp_ok() {
 	[[ -f "$STAMP_DIR/$1" ]] && [[ "$(<"$STAMP_DIR/$1")" == "$PINS_HASH" ]]
 }
 
+toolchain_stage() {
+	case "$1" in
+		venv | west-install | python-deps | sdk) return 0 ;;
+		*) return 1 ;;
+	esac
+}
+
 plan_stage() {
-	local stage=$1
+	local stage=$1 reason
+
 	if stamp_ok "$stage"; then
-		printf 'skip'
-	elif stage_ok "$stage" >/dev/null 2>&1; then
+		if toolchain_stage "$stage" && install_root_stale; then
+			printf 'run'
+			printf ' (install root changed)\n' >&2
+		else
+			printf 'skip'
+		fi
+	elif reason=$(stage_ok "$stage" 2>&1); then
 		printf 'adopt'
 	else
 		printf 'run'
+		[[ -z "$reason" ]] || printf ' (%s)\n' "$reason" >&2
 	fi
 }
 
@@ -163,6 +270,12 @@ write_stamp() {
 	mkdir -p "$STAMP_DIR"
 	printf '%s\n' "$PINS_HASH" > "$STAMP_DIR/$stage.tmp"
 	mv "$STAMP_DIR/$stage.tmp" "$STAMP_DIR/$stage"
+}
+
+write_install_root() {
+	mkdir -p "$STAMP_DIR"
+	printf '%s\n' "$ROOT" > "$INSTALL_ROOT_FILE.tmp"
+	mv "$INSTALL_ROOT_FILE.tmp" "$INSTALL_ROOT_FILE"
 }
 
 run_west_init() {
@@ -259,12 +372,15 @@ for stage in "${STAGES[@]}"; do
 	if [[ "$action" == adopt ]]; then
 		printf 'Adopted existing stage; pins sha256=%s\n' "$PINS_HASH" > "$LOG_DIR/$stage.log"
 	else
+		if toolchain_stage "$stage"; then
+			write_install_root
+		fi
 		if ! run_stage "$stage" > "$LOG_DIR/$stage.log" 2>&1; then
 			printf 'FAILED stage %s; log: %s\n' "$stage" "$LOG_DIR/$stage.log" >&2
 			tail -n 40 "$LOG_DIR/$stage.log" >&2
 			exit 1
 		fi
-		if ! stage_ok "$stage" >> "$LOG_DIR/$stage.log" 2>&1; then
+		if ! stage_verify "$stage" >> "$LOG_DIR/$stage.log" 2>&1; then
 			printf 'FAILED verification for stage %s; log: %s\n' "$stage" "$LOG_DIR/$stage.log" >&2
 			tail -n 40 "$LOG_DIR/$stage.log" >&2
 			exit 1
@@ -272,3 +388,4 @@ for stage in "${STAGES[@]}"; do
 	fi
 	write_stamp "$stage"
 done
+write_install_root

@@ -1,6 +1,6 @@
 [wokwi]
 version = 1
-elf = "../build/zephyr/zephyr.elf"
-firmware = "../build/zephyr/zephyr.bin"
+elf = "../build/esp32s3_devkitc_esp32s3_procpu/zephyr/zephyr.elf"
+firmware = "../build/esp32s3_devkitc_esp32s3_procpu/zephyr/zephyr.bin"
 rfc2217ServerPort = 4000
 gdbServerPort=3333
