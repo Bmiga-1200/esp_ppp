@@ -8,7 +8,12 @@ source "$ROOT/scripts/pins.env"
 set +a
 
 WORKSPACE="$ROOT/zephyr"
+VENV="$WORKSPACE/.venv"
 SDK_DIR="$WORKSPACE/sdk/zephyr-sdk-$SDK_VERSION"
+SDK_DTC="$SDK_DIR/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/dtc"
+TOOLCHAIN_BIN="$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc"
+INSTALL_ROOT_FILE="$WORKSPACE/.stamps/install-root"
+FIX='rm -rf zephyr/.venv zephyr/sdk zephyr/.stamps zephyr/.logs && make setup'
 PINS_HASH=$(sha256sum "$ROOT/scripts/pins.env" | cut -d' ' -f1)
 FAILED=0
 
@@ -71,10 +76,50 @@ else
 	report 'setup stamps' 'run make setup to provision or adopt the workspace' fail
 fi
 
-if [[ -x "$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc" ]]; then
-	report 'SDK toolchain' 'run make setup (SDK installation)' pass
+installed_root=
+if [[ -f "$INSTALL_ROOT_FILE" ]] && IFS= read -r installed_root < "$INSTALL_ROOT_FILE" &&
+	[[ "$installed_root" == "$ROOT" ]]; then
+	report 'install root' "$FIX" pass
 else
-	report 'SDK toolchain' "run make setup; expected $SDK_TOOLCHAINS-gcc" fail
+	report 'install root' "$FIX" fail
+fi
+
+if [[ -x "$VENV/bin/python3" ]] &&
+	"$VENV/bin/python3" --version >/dev/null 2>&1 &&
+	PYTHONDONTWRITEBYTECODE=1 "$VENV/bin/python3" -c \
+	'import sys; raise SystemExit(sys.prefix == sys.base_prefix)' >/dev/null 2>&1; then
+	report 'venv python3' "$FIX" pass
+else
+	report 'venv python3' "$FIX" fail
+fi
+
+if [[ -x "$VENV/bin/west" ]] && "$VENV/bin/west" --version >/dev/null 2>&1; then
+	report 'venv west' "$FIX" pass
+else
+	report 'venv west' "$FIX" fail
+fi
+
+west_shebang=
+if [[ -f "$VENV/bin/west" ]]; then
+	IFS= read -r west_shebang < "$VENV/bin/west" || west_shebang=
+	west_shebang=${west_shebang#\#!}
+fi
+if [[ "$west_shebang" == "$ROOT/"* ]]; then
+	report 'west shebang' "$FIX" pass
+else
+	report 'west shebang' "$FIX" fail
+fi
+
+if [[ -x "$TOOLCHAIN_BIN" ]] && "$TOOLCHAIN_BIN" --version >/dev/null 2>&1; then
+	report 'SDK gcc' "$FIX" pass
+else
+	report 'SDK gcc' "$FIX" fail
+fi
+
+if [[ -x "$SDK_DTC" ]] && "$SDK_DTC" --version >/dev/null 2>&1; then
+	report 'SDK dtc' "$FIX" pass
+else
+	report 'SDK dtc' "$FIX" fail
 fi
 
 if blob_rows=$("$ROOT/scripts/with-env.sh" west blobs list hal_espressif 2>/dev/null); then
