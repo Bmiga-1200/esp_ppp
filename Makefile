@@ -34,8 +34,8 @@ help:
 
 deps:
 	@. /etc/os-release; \
-	if [[ "$$ID" != debian && "$$ID" != ubuntu ]]; then \
-	  echo 'make deps supports Debian/Ubuntu only.' >&2; exit 1; \
+	if [[ "$$ID" != debian && "$$ID" != ubuntu && "$${ID_LIKE:-}" != *debian* && "$${ID_LIKE:-}" != *ubuntu* ]]; then \
+	  echo 'make deps supports Debian/Ubuntu (or derivatives) only.' >&2; exit 1; \
 	fi; \
 	missing=(); \
 	for tool in git cmake ninja dtc gcc g++ python3 wget curl rustup xz make doxygen dot pdflatex makeindex; do \
@@ -154,7 +154,7 @@ sim-test: sim-build
 	@ESP_PPP_SIM_LIVE=1 $(PY) -m unittest discover $(SIM_DISCOVER) \
 	  -p 'test_live_sim.py' -v
 
-lwip-peer:
+lwip-peer: env-check
 	@cmake -S $(LWIP_PEER_DIR) -B $(LWIP_PEER_BUILD) \
 	  -DLWIP_DIR="$(abspath $(LWIP_DIR))"
 	@cmake --build $(LWIP_PEER_BUILD) --parallel

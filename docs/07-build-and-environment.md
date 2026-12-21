@@ -9,7 +9,8 @@ generation. Contribution rules and agent workflow are in
 
 ## 2. Host prerequisites
 
-- Debian or Ubuntu Linux host (the `make deps` check supports these only).
+- Debian or Ubuntu Linux host, or a derivative such as Linux Mint (the
+  `make deps` check supports these only).
 - Required tools: `git`, `cmake`, `ninja`, `dtc` (device-tree-compiler),
   `gcc`, `g++`, `python3` with `venv`, `wget`, `curl`, `rustup` (Rust 1.87 or
   newer, stable), `xz`, `make`, `doxygen`, Graphviz `dot`, `pdflatex`,
