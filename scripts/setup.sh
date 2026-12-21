@@ -1,42 +1,57 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Owner-run workspace provisioning invoked by make setup
+# (docs/07-build-and-environment.md).
+#
+# Stages: host-check, venv, west-install, west-init, project-filter,
+# west-update, python-deps, sdk, blobs, lwip, esp32sim.  Inputs are
+# scripts/pins.env, .gitmodules and the checked-out submodule gitlinks.
+# Side effects stay inside the repository workspace: zephyr/.venv,
+# zephyr/.stamps, zephyr/.logs/<stage>.log, zephyr/sdk, the zephyr/ west tree
+# and modules, submodule content under third_party/, and the esp32sim build
+# and mask ROMs.  Stages may fetch from the network and may adopt or replace
+# stale toolchain components.  The script never uses sudo and changes no
+# system path.  Progress goes to stdout; a failed stage prints its log tail
+# to stderr and exits 1.  --dry-run prints the stage plan without changing
+# files; --check verifies stage stamps and submodule state without writing;
+# usage errors exit 2.
 
 set -Eeuo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-WORKSPACE="$ROOT/zephyr"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/setup-common.sh"
+
 TREE="$WORKSPACE/zephyr"
 VENV="$WORKSPACE/.venv"
 STAMP_DIR="$WORKSPACE/.stamps"
 LOG_DIR="$WORKSPACE/.logs"
-PINS_FILE="$ROOT/scripts/pins.env"
-
-set -a
-source "$PINS_FILE"
-set +a
-
-PINS_HASH=$(sha256sum "$PINS_FILE" | cut -d' ' -f1)
 SDK_BASE="$WORKSPACE/sdk"
 SDK_DIR="$SDK_BASE/zephyr-sdk-$SDK_VERSION"
 SDK_DTC="$SDK_DIR/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/dtc"
 TOOLCHAIN_BIN="$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc"
 INSTALL_ROOT_FILE="$STAMP_DIR/install-root"
 PROJECT_FILTER="-.*, +$(printf '%s' "$MODULES" | sed 's/,/,+/g')"
-STAGES=(host-check venv west-install west-init project-filter west-update python-deps sdk blobs)
 
 host_check() {
 	local failed=0
-	local cmake_version
+	local cmake_version rustc_version
 
-	for tool in git ninja dtc gcc g++ python3 xz make; do
+	for tool in "${HOST_TOOLS[@]}"; do
 		if ! command -v "$tool" >/dev/null 2>&1; then
 			printf 'missing host tool: %s\n' "$tool" >&2
 			failed=1
 		fi
 	done
-	if ! command -v wget >/dev/null 2>&1 && ! command -v curl >/dev/null 2>&1; then
-		printf 'missing host tool: wget or curl\n' >&2
+	if command -v rustc >/dev/null 2>&1; then
+		rustc_version=$(rustc --version | awk '{ print $2 }')
+		if [[ "$(printf '%s\n' "$RUST_MIN_VERSION" "$rustc_version" | sort -V | head -n1)" != "$RUST_MIN_VERSION" ]]; then
+			printf 'rustc >= %s required (found %s); run rustup default stable\n' \
+				"$RUST_MIN_VERSION" "$rustc_version" >&2
+			failed=1
+		fi
+	else
+		printf 'missing host tool: rustc\n' >&2
 		failed=1
 	fi
 	if command -v cmake >/dev/null 2>&1; then
@@ -224,6 +239,8 @@ stage_ok() {
 		python-deps) python_deps_ok ;;
 		sdk) sdk_ok ;;
 		blobs) blobs_ok ;;
+		lwip) lwip_ok ;;
+		esp32sim) esp32sim_ok ;;
 		*) return 2 ;;
 	esac
 }
@@ -254,6 +271,10 @@ plan_stage() {
 		if toolchain_stage "$stage" && install_root_stale; then
 			printf 'run'
 			printf ' (install root changed)\n' >&2
+		elif [[ "$stage" == lwip || "$stage" == esp32sim ]] &&
+		     ! reason=$(stage_ok "$stage" 2>&1); then
+			printf 'run'
+			[[ -z "$reason" ]] || printf ' (%s)\n' "$reason" >&2
 		else
 			printf 'skip'
 		fi
@@ -330,6 +351,37 @@ run_blobs() {
 	west_cmd blobs fetch hal_espressif
 }
 
+ensure_submodule() {
+	local rel=$1 dir=$2 label=$3
+
+	if [[ -e "$dir/.git" ]]; then
+		if ! git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+			printf 'Refusing to replace non-submodule %s path: %s\n' "$label" "$dir" >&2
+			return 1
+		fi
+		if [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]]; then
+			printf 'Refusing to change a dirty %s submodule: %s\n' "$label" "$dir" >&2
+			return 1
+		fi
+	elif [[ -e "$dir" ]]; then
+		if [[ ! -d "$dir" || -n "$(find "$dir" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+			printf 'Refusing to replace non-submodule %s path: %s\n' "$label" "$dir" >&2
+			return 1
+		fi
+	fi
+	git -C "$ROOT" submodule update --init --depth 1 -- "$rel"
+}
+
+run_lwip() {
+	ensure_submodule "$LWIP_REL" "$LWIP_DIR" lwIP
+}
+
+run_esp32sim() {
+	ensure_submodule "$SIM_REL" "$SIM_DIR" esp32sim
+	(cd "$SIM_DIR" && cargo build --release --locked --bin esp32sim)
+	(cd "$SIM_DIR" && tools/fetch-demo-assets.sh --no-linux)
+}
+
 run_stage() {
 	case "$1" in
 		host-check) host_check ;;
@@ -341,6 +393,8 @@ run_stage() {
 		python-deps) run_python_deps ;;
 		sdk) run_sdk ;;
 		blobs) run_blobs ;;
+		lwip) run_lwip ;;
+		esp32sim) run_esp32sim ;;
 		*) return 2 ;;
 	esac
 }
@@ -350,6 +404,8 @@ if [[ "${1:-}" == --check ]]; then
 	for stage in "${STAGES[@]}"; do
 		stamp_ok "$stage" || exit 1
 	done
+	lwip_ok >/dev/null 2>&1 || exit 1
+	esp32sim_ok >/dev/null 2>&1 || exit 1
 	exit 0
 fi
 

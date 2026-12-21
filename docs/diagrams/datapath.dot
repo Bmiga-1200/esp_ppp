@@ -1,0 +1,32 @@
+digraph datapath {
+  rankdir=LR;
+  node [shape=box, fontsize=9];
+
+  uart [label="UART1"];
+  at [label="AT command port\n/ parser / FSM"];
+  cred [label="cred_store /\nSettings NVS"];
+  wifi [label="Wi-Fi station\n(association + DHCP)"];
+  ppp [label="PPP server\n(LCP / IPCP / IPv4)"];
+  nat [label="IPv4 NAT\n(PPP -> Wi-Fi)"];
+  filter [label="IPv4 send filter\n(loopback drop)"];
+  probe [label="TCP probe thread"];
+  led [label="Status LED"];
+
+  uart -> at [label="command mode"];
+  at -> cred [dir=both, label="load / save after join"];
+  at -> wifi [label="join / disconnect"];
+  wifi -> at [label="join result, stage"];
+  at -> probe [label="AT+NETTEST"];
+  probe -> at [label="result"];
+  probe -> wifi [label="TCP connect"];
+  at -> ppp [label="dial: start"];
+  at -> uart [label="CONNECT / responses"];
+  ppp -> uart [dir=both, label="data mode"];
+  ppp -> nat [label="peer IPv4"];
+  nat -> filter [label="translated packet"];
+  nat -> wifi [label="SNAT egress"];
+  wifi -> nat [label="reply"];
+  nat -> ppp [label="DNAT reply"];
+  filter -> ppp [label="untranslated: DROP"];
+  at -> led [label="state change"];
+}

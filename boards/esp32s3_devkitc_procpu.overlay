@@ -7,7 +7,10 @@
 		compatible = "gpio-leds";
 
 		esp_ppp_led: led_0 {
-			gpios = <&gpio0 10 GPIO_ACTIVE_LOW>; /* PROVISIONAL pin: verify against board docs */
+			gpios = <&gpio0 10 GPIO_ACTIVE_HIGH>; /* PROVISIONAL pin: verify against board docs */
+			/* Optional LED: enabled by default on a provisional pin. Disable or
+			 * remove it in a local overlay when unwired.
+			 */
 			status = "okay";
 		};
 	};

@@ -1,0 +1,18 @@
+{
+    "cmake.configureOnOpen": false,
+    "C_Cpp.intelliSenseEngine": "default",
+    "clangd.arguments": [
+        "--compile-commands-dir=build/esp32s3_devkitc_esp32s3_procpu",
+        "--query-driver=**/sdk/zephyr-sdk-*/gnu/*/*-gcc"
+    ],
+    "files.watcherExclude": {
+        "**/build/**": true,
+        "**/zephyr/**": true,
+        "**/modules/**": true
+    },
+    "search.exclude": {
+        "**/build/**": true,
+        "**/zephyr/**": true,
+        "**/modules/**": true
+    }
+}

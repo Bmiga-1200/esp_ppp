@@ -6,13 +6,14 @@ config ESP_PPP_DEV_SSID
 	string "Development WiFi SSID"
 	default ""
 	help
-	  DEV ONLY. Set in git-ignored prj.local.conf. Removed in P4.
+	  DEV ONLY. Set in prj.local.conf. Joined at boot only when the
+	  credential store is empty, and never persisted.
 
 config ESP_PPP_DEV_PSK
 	string "Development WiFi PSK"
 	default ""
 	help
-	  DEV ONLY. Set in git-ignored prj.local.conf. Removed in P4.
+	  DEV ONLY. Set in prj.local.conf. Used with ESP_PPP_DEV_SSID.
 
 config ESP_PPP_WIFI_MAX_RETRY
 	int "Maximum WiFi connection retries"
@@ -36,6 +37,30 @@ config ESP_PPP_LED_SLOW_MS
 	int "LED slow blink period in milliseconds"
 	default 500
 	range 1 60000
+
+config ESP_PPP_AT_RX_BUF_LEN
+	int "AT command RX ring buffer size"
+	default 256
+	range 129 4096
+	help
+	  Ring buffer between the PPP UART interrupt handler and the AT
+	  command thread. Must hold at least one maximum 128-byte command
+	  line plus its CR terminator and headroom.
+
+config ESP_PPP_AT_THREAD_STACK_SIZE
+	int "AT command thread stack size"
+	default 2048
+	range 1024 8192
+	help
+	  Stack size for the thread that parses AT command lines and runs
+	  the modem state machine.
+
+config ESP_PPP_AT_THREAD_PRIORITY
+	int "AT command thread priority"
+	default 7
+	range 0 15
+	help
+	  Preemptible priority of the AT command thread.
 
 endmenu
 

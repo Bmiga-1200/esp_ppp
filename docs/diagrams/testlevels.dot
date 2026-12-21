@@ -1,0 +1,17 @@
+digraph testlevels {
+  rankdir=TB;
+  node [shape=box, fontsize=9];
+
+  unit [label="Unit ztests\nnative_sim, pure logic"];
+  integration [label="Integration ztests\nnative_sim, faked seams"];
+  hostpy [label="Host Python tests\ncontracts and tools"];
+  live [label="Live esp32sim\nfirmware + lwIP peer"];
+  proof [label="lwIP proof\nPPP interop"];
+  hw [label="Hardware acceptance\nT1-T12 owner-run"];
+
+  unit -> integration -> live -> hw;
+  hostpy -> live;
+  live -> proof;
+  proof -> hw;
+  unit -> hostpy [style=dashed];
+}

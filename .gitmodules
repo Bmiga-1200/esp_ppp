@@ -1,0 +1,8 @@
+[submodule "third_party/lwip"]
+	path = third_party/lwip
+	url = https://github.com/lwip-tcpip/lwip.git
+	shallow = true
+[submodule "third_party/esp32sim"]
+	path = third_party/esp32sim
+	url = https://github.com/mikroverk/esp32sim.git
+	shallow = true

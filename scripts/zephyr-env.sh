@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Source this file to activate the pinned host environment in a shell.
+#
+# Reads scripts/pins.env for SDK_VERSION, prepends zephyr/.venv/bin to PATH
+# once and exports VIRTUAL_ENV, ZEPHYR_BASE, ZEPHYR_SDK_INSTALL_DIR and
+# ZEPHYR_TOOLCHAIN_VARIANT. It writes no files and needs no sudo; the venv and
+# SDK must already be provisioned by make setup. No output on success.
 
 _ESP_PPP_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 _ESP_PPP_SDK_VERSION=$(sed -n 's/^SDK_VERSION=//p' "$_ESP_PPP_ROOT/scripts/pins.env")

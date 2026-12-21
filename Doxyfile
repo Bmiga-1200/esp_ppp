@@ -1,0 +1,25 @@
+# Doxygen configuration for esp_ppp.
+# Run `make doxygen` from the repository root.
+
+PROJECT_NAME           = "esp_ppp"
+PROJECT_BRIEF          = "Zephyr ESP32-S3 Wi-Fi to PPP gateway"
+OUTPUT_DIRECTORY       = build/doxygen
+INPUT                  = README.md docs src
+FILE_PATTERNS          = *.c *.h *.md
+RECURSIVE              = YES
+DOTFILE_DIRS           = docs/diagrams
+USE_MDFILE_AS_MAINPAGE = README.md
+EXTRACT_ALL            = YES
+JAVADOC_AUTOBRIEF      = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+INPUT_ENCODING         = UTF-8
+SOURCE_BROWSER         = YES
+GENERATE_TREEVIEW      = YES
+GENERATE_LATEX         = YES
+LATEX_OUTPUT           = latex
+USE_PDFLATEX           = YES
+PDF_HYPERLINKS         = YES
+LATEX_BATCHMODE        = YES
+HAVE_DOT               = YES
+WARN_IF_UNDOCUMENTED   = NO
+QUIET                  = YES

@@ -1,0 +1,25 @@
+digraph deployment {
+  rankdir=LR;
+  node [shape=box, fontsize=9];
+
+  subgraph cluster_board {
+    label="ESP32-S3 board";
+    fw [label="esp_ppp image\n(prj.conf, Kconfig,\nboard overlay)"];
+    console [label="Console UART\n(zephyr,console)"];
+    pppuart [label="UART1\n(zephyr,ppp-uart)"];
+    led [label="GPIO LED\n(esp-ppp-led, opt.)"];
+    nvs [label="flash:\nstorage_partition\nSettings/NVS"];
+  }
+
+  usbttl [label="3.3 V USB-TTL\nadapter"];
+  peer [label="PPP peer"];
+  pc [label="Host PC\nlwIP peer / runner"];
+
+  fw -> console [label="logs"];
+  fw -> pppuart [dir=both, label="AT / PPP"];
+  fw -> led;
+  fw -> nvs [dir=both];
+  pppuart -> peer [dir=both, label="TX/RX crossed"];
+  pppuart -> usbttl [dir=both, style=dashed];
+  usbttl -> pc [style=dashed];
+}

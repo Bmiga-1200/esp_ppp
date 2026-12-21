@@ -1,0 +1,16 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+/ {
+	chosen {
+		zephyr,ppp-uart = &fake_ppp_uart;
+	};
+
+	fake_ppp_uart: fake_ppp_uart {
+		compatible = "vnd,serial";
+		current-speed = <115200>;
+		buffer-size = <512>;
+		status = "okay";
+	};
+};

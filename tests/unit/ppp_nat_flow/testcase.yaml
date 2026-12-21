@@ -1,0 +1,6 @@
+tests:
+  esp_ppp.ppp_nat_flow:
+    tags:
+      - unit
+    platform_allow:
+      - native_sim/native/64

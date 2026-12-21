@@ -1,13 +1,16 @@
 # ==========================================
 # User-specified folders & files
 # ==========================================
-build/
+.venv/
+/.pytest_cache/
+/.freebuff/
 twister-out*/
 prj.local.conf
 *.local.conf
 esp-idf/
 managed_components/
 sdkconfig.old
+tmp/
 
 # ==========================================
 # ESP-IDF artifacts
@@ -26,17 +29,15 @@ __pycache__/
 # Zephyr RTOS artifacts
 # ==========================================
 # Build directories (including west twister / multi-build dirs)
-twister-out/
 twister_*/
 build_*/
 _build/
 
 # West workspace & generated files
 .west/
-zephyr/
+/zephyr/
 modules/
 bootloader/
-tools/
 *.elf
 *.bin
 *.hex
@@ -68,6 +69,8 @@ Kconfig.modules
 Kconfig.sysbuild
 .config
 .config.old
-/zephyr/
 /modules/
 /.west/
+
+# Local agent hand-off state
+/HANDOFF.md

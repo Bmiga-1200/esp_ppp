@@ -1,0 +1,17 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-only
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	aliases {
+		esp-ppp-led = &test_led;
+	};
+};
+
+&leds {
+	test_led: test_led {
+		gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+	};
+};

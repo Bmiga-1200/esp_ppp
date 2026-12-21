@@ -1,0 +1,14 @@
+digraph modem_state {
+  rankdir=LR;
+  node [shape=box, fontsize=10];
+
+  COMMAND [label="COMMAND"];
+  JOINING [label="JOINING"];
+  DATA [label="DATA"];
+
+  COMMAND -> JOINING [label="AT+CWJAP\nneeds join"];
+  JOINING -> JOINING [label="matching AT+CWJAP\n(coalesce);\ndiffering AT+CWJAP\n(restart)"];
+  JOINING -> COMMAND [label="join success: OK\njoin failure: FAIL + ERROR"];
+  COMMAND -> DATA [label="ATD: PPP started,\nCONNECT written"];
+  DATA -> COMMAND [label="PHASE_DEAD:\nreclaim UART,\nNO CARRIER"];
+}

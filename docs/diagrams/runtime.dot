@@ -1,0 +1,24 @@
+digraph runtime {
+  rankdir=LR;
+  node [shape=box, fontsize=9];
+
+  boot [label="Boot context\nmain()"];
+  at [label="AT command thread\n(owns UART state,\nstack 2048 B)"];
+  isr [label="UART ISR\n(ring buffer)"];
+  probe [label="Probe thread\n(static stack 2048 B)"];
+  netmgmt [label="net_mgmt workqueue\n(Zephyr)"];
+  ppp [label="PPP driver contexts\n(L2 / UART callback)"];
+  wifi [label="Wi-Fi / DHCP\n(Zephyr)"];
+  syslog [label="System / logging work"];
+
+  boot -> at [label="init + boot join event"];
+  isr -> at [label="RX bytes / overflow event"];
+  at -> isr [label="rx_stop / rx_start"];
+  probe -> at [label="probe result event"];
+  at -> probe [label="start probe"];
+  wifi -> at [label="Wi-Fi / DHCP events"];
+  ppp -> at [label="PHASE_DEAD event"];
+  at -> ppp [label="start / stop PPP"];
+  netmgmt -> ppp [label="IF_UP work"];
+  syslog -> syslog [label="deferred log"];
+}

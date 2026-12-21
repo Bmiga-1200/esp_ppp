@@ -1,0 +1,21 @@
+digraph context {
+  rankdir=LR;
+  node [shape=box, fontsize=10];
+  ap [label="Wi-Fi access point\nand upstream network"];
+  peer [label="PPP peer\n(other MCU)"];
+  operator [label="Operator\n(UART terminal)"];
+  console [label="Board console\n(UART log)"];
+  led [label="Status LED\n(optional GPIO)"];
+  nvs [label="NVS flash\n(Zephyr Settings)"];
+  host [label="Host test harness\n(esp32sim / lwIP peer)", style=dashed];
+
+  esp_ppp [label="esp_ppp firmware\nESP32-S3", shape=component];
+
+  esp_ppp -> ap [dir=both, label="802.11 station, DHCPv4, NAT"];
+  peer -> esp_ppp [dir=both, label="PPP over UART1"];
+  operator -> esp_ppp [dir=both, label="AT commands before dial"];
+  esp_ppp -> console [label="logs"];
+  esp_ppp -> led [label="status pattern"];
+  esp_ppp -> nvs [dir=both, label="credentials"];
+  host -> esp_ppp [dir=both, style=dashed, label="test only"];
+}

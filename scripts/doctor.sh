@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Read-only workspace diagnostics.
+#
+# Checks host tools, version requirements, setup stamps, the recorded install
+# root, venv/west/SDK health, hal_espressif blobs, lwIP and esp32sim artifacts.
+# Takes no arguments, writes no files and runs no privileged commands. Prints
+# one PASS/FAIL line per check with an apt or recovery hint to stdout and exits
+# with status 1 when any check fails (0 otherwise).
 
 set -u
-ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-set -a
-source "$ROOT/scripts/pins.env"
-set +a
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/setup-common.sh"
 
-WORKSPACE="$ROOT/zephyr"
 VENV="$WORKSPACE/.venv"
 SDK_DIR="$WORKSPACE/sdk/zephyr-sdk-$SDK_VERSION"
 SDK_DTC="$SDK_DIR/hosttools/sysroots/x86_64-pokysdk-linux/usr/bin/dtc"
 TOOLCHAIN_BIN="$SDK_DIR/gnu/$SDK_TOOLCHAINS/bin/$SDK_TOOLCHAINS-gcc"
 INSTALL_ROOT_FILE="$WORKSPACE/.stamps/install-root"
 FIX='rm -rf zephyr/.venv zephyr/sdk zephyr/.stamps zephyr/.logs && make setup'
-PINS_HASH=$(sha256sum "$ROOT/scripts/pins.env" | cut -d' ' -f1)
+SIM_FIX='run make setup to provision or repair esp32sim'
 FAILED=0
 
+# Print one PASS/FAIL diagnostic line and latch FAILED on failure.
 report() {
 	local label=$1 hint=$2 result=$3
 	if [[ "$result" == pass ]]; then
@@ -27,44 +32,53 @@ report() {
 	fi
 }
 
-for tool in git ninja dtc gcc g++ xz make; do
+for tool in "${HOST_TOOLS[@]}"; do
 	case "$tool" in
 		ninja) package=ninja-build ;;
 		dtc) package=device-tree-compiler ;;
 		xz) package=xz-utils ;;
+		cargo) package=rustup ;;
+		dot) package=graphviz ;;
+		pdflatex) package=texlive-latex-base ;;
+		makeindex) package=texlive-binaries ;;
 		*) package=$tool ;;
 	esac
 	if command -v "$tool" >/dev/null 2>&1; then
-		report "$tool" "sudo apt-get install $package" pass
+		report "$tool" "apt-get install $package (as root)" pass
 	else
-		report "$tool" "sudo apt-get install $package" fail
+		report "$tool" "apt-get install $package (as root)" fail
 	fi
 done
+
+if command -v rustc >/dev/null 2>&1; then
+	rustc_version=$(rustc --version | awk '{ print $2 }')
+	if [[ "$(printf '%s\n' "$RUST_MIN_VERSION" "$rustc_version" | sort -V | head -n1)" == "$RUST_MIN_VERSION" ]]; then
+		report "rustc >= $RUST_MIN_VERSION" 'rustup default stable' pass
+	else
+		report "rustc >= $RUST_MIN_VERSION" "rustup default stable (found $rustc_version)" fail
+	fi
+else
+	report "rustc >= $RUST_MIN_VERSION" 'install rustup (as root) or run rustup default stable' fail
+fi
 
 if command -v cmake >/dev/null 2>&1; then
 	cmake_version=$(cmake --version | awk 'NR == 1 { print $3 }')
 	if [[ "$(printf '%s\n' 3.20 "$cmake_version" | sort -V | head -n1)" == 3.20 ]]; then
-		report "cmake >= 3.20" 'sudo apt-get install cmake' pass
+		report "cmake >= 3.20" 'apt-get install cmake (as root)' pass
 	else
-		report "cmake >= 3.20" 'upgrade cmake (sudo apt-get install cmake)' fail
+		report "cmake >= 3.20" 'upgrade cmake (apt-get install cmake as root)' fail
 	fi
 else
-	report "cmake >= 3.20" 'sudo apt-get install cmake' fail
+	report "cmake >= 3.20" 'apt-get install cmake (as root)' fail
 fi
 
 if command -v python3 >/dev/null 2>&1 && python3 -m venv --help >/dev/null 2>&1; then
-	report 'python3 + venv' 'sudo apt-get install python3 python3-venv' pass
+	report 'python3 + venv' 'apt-get install python3 python3-venv (as root)' pass
 else
-	report 'python3 + venv' 'sudo apt-get install python3 python3-venv' fail
+	report 'python3 + venv' 'apt-get install python3 python3-venv (as root)' fail
 fi
-if command -v wget >/dev/null 2>&1 || command -v curl >/dev/null 2>&1; then
-	report 'wget or curl' 'sudo apt-get install wget (or curl)' pass
-else
-	report 'wget or curl' 'sudo apt-get install wget (or curl)' fail
-fi
-
 stamps_ok=1
-for stage in host-check venv west-install west-init project-filter west-update python-deps sdk blobs; do
+for stage in "${STAGES[@]}"; do
 	if [[ ! -f "$WORKSPACE/.stamps/$stage" ]] ||
 	   [[ "$(<"$WORKSPACE/.stamps/$stage")" != "$PINS_HASH" ]]; then
 		stamps_ok=0
@@ -130,6 +144,30 @@ if blob_rows=$("$ROOT/scripts/with-env.sh" west blobs list hal_espressif 2>/dev/
 	fi
 else
 	report 'hal_espressif blobs' 'run make setup to fetch hal_espressif blobs' fail
+fi
+
+if esp32sim_revision_ok; then
+	report 'esp32sim checkout' "$SIM_FIX" pass
+else
+	report 'esp32sim checkout' "$SIM_FIX" fail
+fi
+
+if lwip_ok >/dev/null 2>&1; then
+	report 'lwIP checkout' 'run make setup to provision or repair lwIP' pass
+else
+	report 'lwIP checkout' 'run make setup to provision or repair lwIP' fail
+fi
+
+if esp32sim_binary_ok; then
+	report 'esp32sim binary' "$SIM_FIX" pass
+else
+	report 'esp32sim binary' "$SIM_FIX" fail
+fi
+
+if esp32sim_roms_ok; then
+	report 'esp32sim mask ROMs' "$SIM_FIX" pass
+else
+	report 'esp32sim mask ROMs' "$SIM_FIX" fail
 fi
 
 exit "$FAILED"

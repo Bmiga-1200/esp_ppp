@@ -1,151 +1,102 @@
-# esp_ppp *Zephyr Port*
+# esp_ppp
 
-ESP32 firmware that turns an ESP32S3 into a WiFi-to-PPP gateway: it joins a
-WiFi network as a station and offers that connection to another MCU as a
-standard PPP server over UART, NAT'ing the MCU's traffic onto the WiFi link.
+ESP32-S3 firmware that joins a Wi-Fi network as a station, serves PPP over a
+dedicated UART to a peer device, and forwards the peer's IPv4 traffic to the
+Wi-Fi network through NAT. A small AT command port on the same UART is used for
+Wi-Fi provisioning, status, a bounded TCP reachability probe and dial-up
+before PPP starts.
 
-This can be used to provide WiFi capabilities to the MiSTle FPGA Companion
-via USB through a ESP32.
+The complete documentation set starts at [docs/index.md](docs/index.md).
+Start with:
 
-## Build
+- [Project overview](docs/01-project-overview.md) — purpose, scope, hardware.
+- [Software requirements](docs/02-software-requirements.md) — requirements, constraints, acceptance criteria.
+- [Architecture](docs/03-architecture-description.md) and [design](docs/04-software-design-description.md).
+- [Interface specification](docs/05-interface-specification.md) — AT contract, network, devicetree, Kconfig.
+- [Build and environment](docs/07-build-and-environment.md) — prerequisites, targets, pins.
+- [Test plan](docs/08-test-plan.md) and [acceptance procedure](docs/09-acceptance-procedure.md).
+- [Operations and diagnostics](docs/10-operations-and-diagnostics.md).
 
-### 1. Install Zephyr
+## Quick start
 
-### 2. Configure
+Prerequisites and tool provisioning are detailed in
+[docs/07-build-and-environment.md](docs/07-build-and-environment.md). In
+short: a Linux host with the tools checked by `make doctor` (including Rust
+1.87 or newer), and a workspace provisioned by `make setup`.
 
-* From this project's directory set WiFi SSID/password under inside prj.local.conf
-```fish
-set -gx ZEPHYR_SDK_INSTALL_DIR $PWD/zephyr/sdk/zephyr-sdk-1.0.1
-set -gx ZEPHYR_BASE $PWD/zephyr/zephyr
+```sh
+make setup        # provision workspace and submodules (owner-run)
+make doctor       # check host tools and workspace
+make build        # build the board in board.txt
+make rebuild      # pristine build
+make flash PORT=/dev/ttyUSB0
+make monitor PORT=/dev/ttyUSB0
+make test-all     # unit, integration and live esp32sim tests
+make lint         # hardware/credential contract checks
+make sim-smoke    # live esp32sim smoke test (auto-starts the simulator)
+make sim-test     # full live esp32sim suite
+make sim-lwip-proof # focused lwIP PPP proof against esp32sim
+make doxygen      # generated HTML docs and build/doxygen/refman.pdf
 ```
 
-### 3. Build
+For automated runs export `ESP_PPP_NO_AUTOSETUP=1`. `make setup`, `make ci`,
+`make flash`, `make monitor`, `make distclean` and `make nuke-workspace` are
+owner-run. Build outputs live under `build*/`; local logs belong under the
+ignored `zephyr/tmp/`. The test-only simulator and host lwIP source are pinned
+Git submodules under `third_party/`; a plain `git clone` does not fetch them.
 
-```fish
-west build -p always -b (string trim < board.txt) . -- -DEXTRA_CONF_FILE=prj.local.conf
-```
+## Hardware connections
 
+- Console: the board default console UART, never shared with PPP.
+- PPP/modem port: `uart1`, configured in
+  `boards/esp32s3_devkitc_procpu.overlay` (`chosen { zephyr,ppp-uart = &uart1; }`,
+  8N1, no flow control, 115200 baud by default, pins from the overlay). Wire a
+  peer MCU or a 3.3 V USB-to-TTL adapter with TX/RX crossed and common ground.
+- Status LED: optional, declared only in devicetree via alias `esp-ppp-led`.
+  The committed overlay enables it by default on provisional GPIO10, active
+  high; remove the alias or set `status = "disabled"` in a local overlay to
+  build with no-ops. Verify GPIO10 against board documentation before wiring.
 
-## Wiring
+Overlay pin values are provisional. See
+[docs/05-interface-specification.md](docs/05-interface-specification.md) for
+the devicetree contract and [docs/10-operations-and-diagnostics.md](docs/10-operations-and-diagnostics.md)
+for LED behaviour.
 
-*Note* Refer to the boards/esp32s3_devkitc_procpu.overlay for pin assignment
+## Basic session
 
-Connect the ESP32's PPP UART to the peer MCU (cross TX/RX, common ground):
-
-| ESP32 | Peer MCU |
-|-------|----------|
-| TX    | RX       |
-| RX    | TX       |
-| GND   | GND      |
-
-
-## Status LED
-
-An LED on `GPIO10` (active low) reflects WiFi/PPP connection state:
-
-| State                                         | LED behavior            |
-|------------------------------------------------|--------------------------|
-| Waiting for credentials input / connect retries exhausted | Fast blink (100 ms) |
-| WiFi connected, waiting for PPP client to dial in | Slow blink (500 ms)  |
-| PPP client connected (`IP_EVENT_PPP_GOT_IP`)  | Solid on                |
-| PPP link lost (`IP_EVENT_PPP_LOST_IP`)        | Back to slow blink       |
-
-## Peer MCU configuration
-
-The ESP32 acts as PPP server with a fixed address scheme:
-
-- Server (ESP32) address: `192.168.11.1`
-- Client (peer MCU) address: `192.168.11.2`
-- No PPP authentication (no PAP/CHAP)
-
-Configure the peer's PPP client to use those addresses (or accept them via
-IPCP negotiation) and route default traffic over the PPP link. The ESP32
-does not negotiate a DNS server address, so the peer should use a fixed
-public resolver (e.g. `8.8.8.8`) or IP literals.
-
-`app_main.c`'s `eppp_listen()` call blocks until the peer dials in, then
-enables NAPT on the PPP netif so all of the peer's traffic is translated
-onto the WiFi connection.
-
-## Testing with a Linux PC
-
-You don't need real peer-MCU firmware to try this out — a Linux PC can act
-as the PPP client itself, using the standard `pppd` daemon over a serial
-link.
-
-### 1. Connect the PC to the ESP32's PPP UART
-
-If the PPP UART is still on its default pins/port (UART0, GPIO1/3), it's
-the same port as the board's built-in USB-serial adapter — just plug the
-ESP32 into the PC and note the device node (typically `/dev/ttyUSB0` or
-`/dev/ttyACM0`). In that case, first move the ESP-IDF console off UART0
-(`idf.py menuconfig` -> Component config -> ESP System Settings -> Channel
-for console output), otherwise log messages will corrupt the PPP stream.
-
-Alternatively, configure the PPP link on a separate UART (e.g. GPIO17/18)
-and wire that to a separate 3.3V USB-to-TTL adapter (cross TX/RX, common
-ground) as described under [Wiring](#wiring) — this keeps the console
-available on the original port for debugging.
-
-### 2. Install pppd
+At boot the firmware joins Wi-Fi when credentials are stored in Zephyr
+Settings/NVS, or seeds a RAM-only join from development credentials in
+`prj.local.conf`. Before dial the PPP UART accepts AT commands; the full
+contract is in [docs/05-interface-specification.md](docs/05-interface-specification.md):
 
 ```
-sudo apt install ppp
+AT
+ATE0
+AT+CWJAP="SSID","PSK"
+AT+CWJAP?
+ATD*99#
 ```
 
-Add your user to the dialout group (for /dev/ttyACM0 access) and the dip group (for dial-up/PPP access):
+PPP uses fixed addresses: device `192.168.11.1`, peer `192.168.11.2`. There is
+no PPP authentication and no DNS negotiation. The peer must originate LCP
+echo requests to detect a silent device. Security posture and accepted risks
+are in [docs/06-security-and-threat-model.md](docs/06-security-and-threat-model.md).
 
-```
-sudo usermod -aG dialout,dip $USER
-```
+## Verification
 
-### 3. Flash and start the ESP32, then dial in from the PC
+Automated verification covers unit ztests (`tests/unit/`, 10 configurations),
+integration ztests (`tests/integration/`, 8 configurations), host Python tests
+(`tests/host/`, including the esp32sim live suite) and the lwIP PPP test peer
+(`tests/lwip-peer/`). See [docs/08-test-plan.md](docs/08-test-plan.md).
 
-Flash and reset the ESP32 as usual (see [Build](#build) above) and wait
-for WiFi to connect; `idf.py monitor` (if the console is still reachable)
-should print `waiting for PPP client on UART...`.
+Hardware-only behaviour (real radio, NVS, UART timing, over-the-air NAT) is
+verified by the owner-run acceptance procedure T1–T12 in
+[docs/09-acceptance-procedure.md](docs/09-acceptance-procedure.md), driven by
+`scripts/lwip_peer_hw.py` over a 3.3 V USB-TTL adapter with no root access,
+host interface, host route or `pppd`.
 
-Then, on the PC, bring up `pppd` as the client, using the fixed address
-scheme the firmware expects:
+## Documentation
 
-```
-pppd /dev/ttyACM0 115200 192.168.11.2:192.168.11.1 noauth local nodetach debug nocrtscts
-```
-
-- Replace `/dev/ttyUSB0` and `115200` with your actual device node and the
-  configured baudrate.
-- `192.168.11.2:192.168.11.1` fixes the PC's own PPP address and the
-  ESP32's address, matching what the firmware hard-codes.
-- `local` tells `pppd` to ignore modem control lines, since this is a
-  direct wired link, not a modem.
-- `nodetach debug` keep `pppd` in the foreground and log the negotiation;
-  drop them for normal use.
-
-A `ppp0` interface should come up on the PC once negotiation succeeds, and
-the ESP32 should log `PPP client connected, NAT to WiFi enabled`.
-
-### 4. Verify the link and the NAT gateway
-
-Check the link itself:
-
-```
-ping 192.168.11.1
-```
-
-Check that NAT onto the WiFi network works, without disturbing the PC's
-own default route:
-
-```
-sudo ip route add 8.8.8.8 via 192.168.11.1 dev ppp0
-ping 8.8.8.8
-```
-
-To instead route *all* of the PC's traffic through the ESP32 (fully
-exercising it as an internet gateway), add `defaultroute` to the `pppd`
-command line in step 3.
-
-### 5. Tear down
-
-```
-sudo kill %pppd   # or Ctrl+C the foreground pppd
-```
+- [docs/index.md](docs/index.md) — documentation map.
+- `make doxygen` renders HTML and PDF from `Doxyfile`; diagram sources are
+  Graphviz DOT files under `docs/diagrams/`.

@@ -1,0 +1,6 @@
+tests:
+  esp_ppp.modem_fsm:
+    tags:
+      - unit
+    platform_allow:
+      - native_sim/native/64

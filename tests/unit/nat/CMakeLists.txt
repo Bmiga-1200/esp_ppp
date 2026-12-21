@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-only
+
+cmake_minimum_required(VERSION 3.20)
+
+find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+project(nat_plan_test)
+
+target_sources(app PRIVATE src/main.c ../../../src/net/nat_plan.c)
+target_include_directories(app PRIVATE ../../../src/net)

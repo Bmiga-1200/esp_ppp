@@ -1,0 +1,54 @@
+digraph components {
+  rankdir=TB;
+  node [shape=box, fontsize=9];
+
+  subgraph cluster_modem {
+    label="src/modem";
+    at_parser [label="at_parser\n(pure)"];
+    modem_fsm [label="modem_fsm\n(pure FSM)"];
+    modem_uart [label="modem_uart\n(UART ring, ISR)"];
+    modem_control [label="modem_control\n(command thread)"];
+    cred_store [label="cred_store\nRAM snapshot"];
+    cred_settings [label="cred_store_settings\nSettings/NVS"];
+  }
+
+  subgraph cluster_net {
+    label="src/net";
+    wifi_sta [label="wifi_sta"];
+    wifi_retry [label="wifi_retry\n(pure)"];
+    ppp_server [label="ppp_server"];
+    nat [label="nat"];
+    nat_plan [label="nat_plan\n(pure)"];
+    netprobe [label="netprobe"];
+    probe_flight [label="netprobe_flight\n(pure)"];
+  }
+
+  subgraph cluster_led {
+    label="src/led";
+    led [label="led\n(GPIO, timer)"];
+    led_logic [label="led_logic\n(pure)"];
+  }
+
+  main [label="main.c\nboot / init policy"];
+
+  main -> modem_control;
+  main -> wifi_sta;
+  main -> ppp_server;
+  main -> nat;
+  main -> led;
+
+  at_parser -> modem_fsm;
+  modem_uart -> modem_control;
+  modem_fsm -> modem_control;
+  modem_control -> cred_store;
+  cred_store -> cred_settings;
+  modem_control -> wifi_sta;
+  modem_control -> ppp_server;
+  modem_control -> netprobe;
+  modem_control -> led;
+  wifi_sta -> wifi_retry;
+  netprobe -> probe_flight;
+  led -> led_logic;
+  nat -> nat_plan;
+  ppp_server -> nat [style=dashed, label="phase events"];
+}

@@ -8,8 +8,12 @@ project(wifi_sta_integration)
 
 target_sources(app PRIVATE
 	src/main.c
-	../../../src/wifi_sta.c
-	../../../src/wifi_retry.c
+	../../../src/net/wifi_sta.c
+	../../../src/net/wifi_retry.c
 )
 
-target_include_directories(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../../../src)
+target_include_directories(app PRIVATE
+	${CMAKE_CURRENT_LIST_DIR}/../../../src
+	${CMAKE_CURRENT_LIST_DIR}/../../../src/modem
+	${CMAKE_CURRENT_LIST_DIR}/../../../src/net
+)

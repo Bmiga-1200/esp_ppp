@@ -1,0 +1,9 @@
+# Fixture: a host TCP SYN to 1.1.1.1:443 on ppp0, 60 bytes.
+# Packet: ppp0 Out IP (tos 0x0, ttl 64, id 3213, offset 0, flags [DF], proto TCP (6), length 60)
+# 192.168.11.2.59490 > 1.1.1.1.443: Flags [S], cksum 0xb0d2 (correct), seq 382114060,
+#   win 64240, options [mss 1460,sackOK,TS val 2934801839 ecr 0,nop,wscale 10], length 0
+# The 60 bytes are the packet dump, offsets 0x0000 to 0x0030.
+4500 003c 0c8d 4000 4006 6083 c0a8 0b02
+0101 0101 e862 01bb 16c6 990c 0000 0000
+a002 faf0 b0d2 0000 0204 05b4 0402 080a
+aeed 85af 0000 0000 0103 030a

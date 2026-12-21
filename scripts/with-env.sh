@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
+# Run a command inside the pinned workspace environment.
+#
+# Usage: with-env.sh <command...> (exit status 2 when no command is given).
+# Inputs: scripts/pins.env and repository paths derived from this script.
+# Validates the pinned venv python3 and SDK dtc, activates the venv and exports
+# ZEPHYR_BASE, ZEPHYR_SDK_INSTALL_DIR and ZEPHYR_TOOLCHAIN_VARIANT before
+# executing the command (west runs as ``python3 -m west``). It writes no files
+# itself and needs no sudo; errors go to stderr with a recovery hint and exit 1.
 
 set -euo pipefail
 if [[ $# -eq 0 ]]; then

@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-only
 #
+# Purpose: enforce repository hardware and credential contracts with a
+# read-only scan. Inputs are the repository tree resolved from this script's
+# location and tracked/untracked configuration files from git; no arguments
+# are accepted. Output is PASS on success, or FAIL lines on stdout for
+# violations, with exit status 0 on pass and 1 on failure. The script writes no
+# files, needs no sudo and modifies no git state.
+#
 # Rules: no numeric GPIO/pin/UART identifiers, GPIO_ACTIVE_* or UART names in
-# C; no password/PSK logging; no enabled PPP PAP. Add lint-allow: with a reason
-# only for an intentional, reviewed exception.
+# C; no password/PSK logging; no enabled PPP PAP; tracked prj.local.conf must
+# not carry a PSK. Add lint-allow: with a reason only for an intentional,
+# reviewed exception.
 
 set -u
 ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 FAILED=0
 
+# Scan one file for pattern and print a FAIL line for matches without a
+# lint-allow marker; side effect sets FAILED=1.
 check_file() {
 	local file=$1 pattern=$2 message=$3
 	while IFS= read -r line; do
@@ -35,6 +45,14 @@ while IFS= read -r file; do
 		FAILED=1
 	fi
 done < <(git -C "$ROOT" ls-files --cached --others --exclude-standard -- '*.conf' '*.overlay' 'prj.conf' 'Kconfig')
+
+# Tracked local credentials must never carry a PSK. The file may define an
+# SSID for development, but a committed PSK is a leak.
+prj_local=$(git -C "$ROOT" show HEAD:prj.local.conf 2>/dev/null || true)
+if grep -qE '^[[:space:]]*CONFIG_ESP_PPP_DEV_PSK[[:space:]]*=[[:space:]]*"[^"]+"' <<<"$prj_local"; then
+	printf 'FAIL prj.local.conf: CONFIG_ESP_PPP_DEV_PSK must be empty\n'
+	FAILED=1
+fi
 
 if [[ $FAILED -eq 0 ]]; then
 	echo 'PASS contract lint'

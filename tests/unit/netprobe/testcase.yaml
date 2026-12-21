@@ -1,0 +1,6 @@
+tests:
+  esp_ppp.netprobe:
+    tags:
+      - unit
+    platform_allow:
+      - native_sim/native/64

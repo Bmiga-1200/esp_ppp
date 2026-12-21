@@ -1,0 +1,14 @@
+CompileFlags:
+  Remove:
+    - -fno-printf-return-value
+    - -fno-reorder-functions
+    - -fstrict-volatile-bitfields
+    - -mlongcalls
+  Add:
+    - -Izephyr/modules/hal/espressif/components/xtensa/esp32s3/include/xtensa/config
+    - -Izephyr/modules/hal/espressif/components/xtensa/include/xtensa
+    - -Izephyr/modules/hal/espressif/components/xtensa/include
+
+Diagnostics:
+  Suppress:
+    - pp_file_not_found_typo_not_fatal
