@@ -342,9 +342,26 @@ run_python_deps() {
 }
 
 run_sdk() {
+	local sdk_home
+
 	mkdir -p "$SDK_BASE"
-	west_cmd sdk install --version "$SDK_VERSION" --install-base "$SDK_BASE" \
-		--gnu-toolchains "$SDK_TOOLCHAINS"
+	# Hide the user's CMake package registry so west installs the pinned SDK
+	# into this workspace instead of reusing an SDK from another checkout.
+	sdk_home=$(mktemp -d "$WORKSPACE/.sdk-home.XXXXXX")
+	if ! (
+		cd "$WORKSPACE"
+		HOME="$sdk_home" \
+		ZEPHYR_BASE="$TREE" \
+		ZEPHYR_SDK_INSTALL_DIR="$SDK_DIR" \
+		ZEPHYR_TOOLCHAIN_VARIANT=zephyr \
+			"$VENV/bin/python3" -m west sdk install --version "$SDK_VERSION" \
+				--install-base "$SDK_BASE" \
+				--gnu-toolchains "$SDK_TOOLCHAINS"
+	); then
+		rm -rf "$sdk_home"
+		return 1
+	fi
+	rm -rf "$sdk_home"
 }
 
 run_blobs() {
